@@ -5,12 +5,14 @@ plugins {
 
 repositories {
   mavenCentral()
+  // Planetiler 0.11 temporarily depends on a JTS snapshot published here.
+  maven { url = 'https://planetiler.onthegomap.com/maven' }
   // planetiler-core pulls GeoTools, which is published to OSGeo, not Maven Central.
   maven { url = 'https://repo.osgeo.org/repository/release/' }
 }
 
 dependencies {
-  implementation 'com.onthegomap.planetiler:planetiler-core:0.10.2'
+  implementation 'com.onthegomap.planetiler:planetiler-core:0.11.1'
   // WebP decoding for Terrarium DEM tiles (DepthCalculator). Registered via
   // ServiceLoader at runtime, so not needed on the compile classpath.
   runtimeOnly 'com.twelvemonkeys.imageio:imageio-webp:3.15.3'
@@ -30,8 +32,8 @@ spotless {
 }
 
 java {
-  sourceCompatibility = JavaVersion.VERSION_21
-  targetCompatibility = JavaVersion.VERSION_21
+  sourceCompatibility = JavaVersion.VERSION_25
+  targetCompatibility = JavaVersion.VERSION_25
 }
 
 application {
