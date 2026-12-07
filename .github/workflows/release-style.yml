@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -22,7 +22,7 @@ jobs:
 
       # prepublishOnly rebuilds the sprites; mise supplies spreet at the
       # pinned version, and the POI badges compose from @iconify-json.
-      - uses: jdx/mise-action@v5.3.0
+      - uses: jdx/mise-action@v5.5.0
       - run: npm ci
 
       - name: Check tag matches package version

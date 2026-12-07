@@ -42,7 +42,7 @@ jobs:
       MESSAGE: "${{ github.event_name == 'pull_request' && format('PR #{0}: {1}', github.event.pull_request.number, github.event.pull_request.title) || format('main@{0}', github.sha) }}"
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -50,7 +50,7 @@ jobs:
       # Sprites are generated, not committed. mise supplies spreet at the
       # pinned version; npm ci must come first — the POI badges compose from
       # the @iconify-json packages.
-      - uses: jdx/mise-action@v5.3.0
+      - uses: jdx/mise-action@v5.5.0
       - run: npm ci
       - run: bin/sprites
 
