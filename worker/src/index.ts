@@ -120,7 +120,7 @@ export default {
     // which browsers report as a CORS block (masking the real status) and
     // MapLibre then won't retry cleanly. Catch everything and answer with CORS.
     return handle(req, env, ctx).catch((e: unknown) => {
-      console.log(`unhandled: ${e}`);
+      console.log(`unhandled ${new URL(req.url).pathname}: ${e}`);
       return new Response("internal error", {
         status: 500,
         headers: { "cache-control": "no-store", ...CORS },
