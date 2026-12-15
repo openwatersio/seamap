@@ -18,7 +18,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6.4.1
 
       # bin/setup builds the sprites, which need spreet (pinned in mise.toml).
-      - uses: jdx/mise-action@v5.3.0
+      - uses: jdx/mise-action@v5.5.0
 
       # Global land polygons (~600MB). Downloaded by the build on first run,
       # then restored from cache. Static key: the dataset changes rarely and
@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
           cache: npm
@@ -66,7 +66,7 @@ jobs:
       # of the style package. mise supplies spreet at the pinned version, and
       # the POI badges are composed from the @iconify-json packages, so the
       # install has to come first.
-      - uses: jdx/mise-action@v5.3.0
+      - uses: jdx/mise-action@v5.5.0
       - run: npm ci
       - run: bin/sprites
 
