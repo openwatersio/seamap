@@ -299,6 +299,12 @@ export const taginfo = {
     // soundings come from bathymetry, not from OSM.
     {
       key: "natural",
+      value: "coastline",
+      description:
+        "Ways are charted as the coastline itself, a line in the land layer drawn over the land fill.",
+    },
+    {
+      key: "natural",
       value: "water",
       description:
         "Areas are charted as a water body, and cut out of the land so the bathymetry below shows through.",

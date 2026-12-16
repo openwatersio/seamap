@@ -50,6 +50,19 @@ it("assembles a valid whole style", async () => {
   expect(ids.at(-1)).toBe("lights-label");
 });
 
+it("draws the coastline from original lines only, not from land polygon outlines", async () => {
+  const whole = await style({ spriteBase: "https://example.com/sprites", hillshade: false });
+  const outline = whole.layers.find((l) => l.id === "land_outline") as { filter: never };
+  const draws = (type: number) =>
+    featureFilter(outline.filter, "layers.land_outline.filter").filter(
+      { zoom: 14 },
+      { type, properties: {} } as never,
+      undefined as never,
+    );
+  expect(draws(2)).toBe(true); // natural=coastline way
+  expect(draws(3)).toBe(false); // land fill: its outline would trace inland water and tile cuts
+});
+
 // The stacks openwatersio/tile-fonts publishes at https://tiles.openwaters.io/fonts. Asking
 // for anything else — including the base map's own noto_sans_bold — renders as nothing.
 const PUBLISHED = [
