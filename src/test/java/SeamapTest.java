@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.onthegomap.planetiler.FeatureCollector;
 import com.onthegomap.planetiler.VectorTile;
 import com.onthegomap.planetiler.config.PlanetilerConfig;
+import com.onthegomap.planetiler.geo.GeometryType;
 import com.onthegomap.planetiler.geo.TileCoord;
 import com.onthegomap.planetiler.reader.SimpleFeature;
 import com.onthegomap.planetiler.stats.Stats;
@@ -63,6 +64,16 @@ class SeamapTest {
     assertEquals("Test Bay", out.get(0).getAttrsAtZoom(14).get("name"));
     assertEquals("bay", out.get(0).getAttrsAtZoom(14).get("category"));
     assertEquals(6, out.get(0).getMinZoom());
+  }
+
+  /** Coastline ways are original lines in the land layer, not derived polygon outlines. */
+  @Test
+  void coastlineEmitsLandLine() {
+    var line = GF.createLineString(new Coordinate[] {new Coordinate(0, 0), new Coordinate(1, 1)});
+    SimpleFeature sf = SimpleFeature.create(line, Map.of("natural", "coastline"), "osm", null, 9);
+    List<FeatureCollector.Feature> out = layerFeatures(sf, "land");
+    assertEquals(1, out.size());
+    assertEquals(0, out.get(0).getMinZoom());
   }
 
   /** A lake is a water polygon, not a named sea area — one name, from one layer. */
@@ -537,6 +548,25 @@ class SeamapTest {
     assertEquals(5, rings(cutLand(new Seamap(), 14)));
     // a regional build's top zoom keeps everything too
     assertEquals(5, rings(cutLand(new Seamap(12), 12)));
+  }
+
+  /** Unioning the land fill does not swallow the original coastline lines. */
+  @Test
+  void landPostprocessKeepsCoastlineLines() {
+    var line = GF.createLineString(new Coordinate[] {new Coordinate(0, 0), new Coordinate(50, 50)});
+    Map<String, List<VectorTile.Feature>> layers = new HashMap<>();
+    layers.put(
+        "land",
+        List.of(
+            tileFeature("land", square(-4, -4, 104)),
+            new VectorTile.Feature("land", 1, VectorTile.encodeGeometry(line), Map.of())));
+    List<VectorTile.Feature> land =
+        new Seamap().postProcessTileFeatures(TileCoord.ofXYZ(0, 0, 14), layers).get("land");
+    assertEquals(2, land.size());
+    assertEquals(
+        1, land.stream().filter(f -> f.geometry().geomType() == GeometryType.LINE).count());
+    assertEquals(
+        1, land.stream().filter(f -> f.geometry().geomType() == GeometryType.POLYGON).count());
   }
 
   /** MVT wants exterior rings clockwise in y-down tile space: positive shoelace area. */

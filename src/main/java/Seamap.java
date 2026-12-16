@@ -180,6 +180,13 @@ public class Seamap implements Profile {
       String natural = (String) tags.get("natural");
       String water = (String) tags.get("water");
 
+      // The land polygons carry only areas. The coastline itself is charted as its own
+      // original OSM way, because deriving a line from the unioned tile polygons would
+      // also draw inland water holes and clipped tile edges.
+      if ("coastline".equals(natural) && sf.canBeLine()) {
+        features.line("land").setMinZoom(0).setBufferPixels(LandPolygons.BUFFER_PIXELS);
+      }
+
       if ("water".equals(natural) && sf.canBePolygon()) {
         // Kept for names/type only — rendering water is Seascape's job, and
         // every water polygon is cut out of land in postProcessTileFeatures.
@@ -354,7 +361,15 @@ public class Seamap implements Profile {
         // Cut every water polygon out of land. Seascape treats all OSM water as
         // water (unknown depth where unsurveyed), so whatever it renders shows
         // through the hole with the OSM shoreline as the edge.
-        Geometry allLand = unionGeometries(landFeatures);
+        List<VectorTile.Feature> coastlines =
+            landFeatures.stream()
+                .filter(feature -> feature.geometry().geomType() == GeometryType.LINE)
+                .toList();
+        List<VectorTile.Feature> polygons =
+            landFeatures.stream()
+                .filter(feature -> feature.geometry().geomType() == GeometryType.POLYGON)
+                .toList();
+        Geometry allLand = unionGeometries(polygons);
         Geometry allWater = waterFeatures == null ? null : unionGeometries(waterFeatures);
 
         if (allLand != null && allWater != null) {
@@ -362,16 +377,20 @@ public class Seamap implements Profile {
         }
         if (allLand != null) allLand = cleanLand(allLand, tileCoord.z() < maxzoom);
 
-        // Replace land layer with the cut result. If the result is empty
-        // (water fully covers land in this tile), drop the layer so the
-        // bathymetry beneath shows through.
-        if (allLand == null || allLand.isEmpty()) {
+        // Replace land polygons with the cut result, but keep the original coastline ways.
+        // If land is empty (water fully covers it), the lines still stay: they are the charted
+        // shoreline itself, not a derived edge of the removed fill.
+        if ((allLand == null || allLand.isEmpty()) && coastlines.isEmpty()) {
           layers.remove("land");
         } else {
-          Map<String, Object> attrs = new HashMap<>();
-          VectorTile.Feature newLandFeature =
-              new VectorTile.Feature("land", 1, VectorTile.encodeGeometry(allLand), attrs);
-          layers.put("land", List.of(newLandFeature));
+          List<VectorTile.Feature> replacement = new ArrayList<>();
+          if (allLand != null && !allLand.isEmpty()) {
+            replacement.add(
+                new VectorTile.Feature(
+                    "land", 1, VectorTile.encodeGeometry(allLand), new HashMap<>()));
+          }
+          replacement.addAll(coastlines);
+          layers.put("land", replacement);
         }
       } catch (Exception e) {
         // An ERR line stops bin/build-planet publishing: the tile would ship uncut and unfiltered.
