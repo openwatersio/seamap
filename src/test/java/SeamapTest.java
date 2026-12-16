@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.onthegomap.planetiler.FeatureCollector;
 import com.onthegomap.planetiler.VectorTile;
 import com.onthegomap.planetiler.config.PlanetilerConfig;
+import com.onthegomap.planetiler.geo.GeometryType;
 import com.onthegomap.planetiler.geo.TileCoord;
 import com.onthegomap.planetiler.reader.SimpleFeature;
 import com.onthegomap.planetiler.stats.Stats;
@@ -63,6 +64,16 @@ class SeamapTest {
     assertEquals("Test Bay", out.get(0).getAttrsAtZoom(14).get("name"));
     assertEquals("bay", out.get(0).getAttrsAtZoom(14).get("category"));
     assertEquals(6, out.get(0).getMinZoom());
+  }
+
+  /** Coastline ways are original lines in the land layer, not derived polygon outlines. */
+  @Test
+  void coastlineEmitsLandLine() {
+    var line = GF.createLineString(new Coordinate[] {new Coordinate(0, 0), new Coordinate(1, 1)});
+    SimpleFeature sf = SimpleFeature.create(line, Map.of("natural", "coastline"), "osm", null, 9);
+    List<FeatureCollector.Feature> out = layerFeatures(sf, "land");
+    assertEquals(1, out.size());
+    assertEquals(0, out.get(0).getMinZoom());
   }
 
   /** A lake is a water polygon, not a named sea area — one name, from one layer. */
@@ -537,6 +548,74 @@ class SeamapTest {
     assertEquals(5, rings(cutLand(new Seamap(), 14)));
     // a regional build's top zoom keeps everything too
     assertEquals(5, rings(cutLand(new Seamap(12), 12)));
+  }
+
+  /** Unioning the land fill does not swallow the original coastline lines. */
+  @Test
+  void landPostprocessKeepsCoastlineLines() {
+    var line = GF.createLineString(new Coordinate[] {new Coordinate(0, 0), new Coordinate(50, 50)});
+    Map<String, List<VectorTile.Feature>> layers = new HashMap<>();
+    layers.put(
+        "land",
+        List.of(
+            tileFeature("land", square(-4, -4, 104)),
+            new VectorTile.Feature("land", 1, VectorTile.encodeGeometry(line), Map.of())));
+    List<VectorTile.Feature> land =
+        new Seamap().postProcessTileFeatures(TileCoord.ofXYZ(0, 0, 14), layers).get("land");
+    assertEquals(2, land.size());
+    assertEquals(
+        1, land.stream().filter(f -> f.geometry().geomType() == GeometryType.LINE).count());
+    assertEquals(
+        1, land.stream().filter(f -> f.geometry().geomType() == GeometryType.POLYGON).count());
+  }
+
+  /**
+   * The land of a coastline across a river mouth is cut back to the river banks, so the way has
+   * water on both sides: it loses that stretch. A coastline along a bank, with the river on its sea
+   * side and a sliver of overlap onto the land, keeps its line.
+   */
+  @Test
+  void coastlineIsCutWhereItCrossesARiverMouth() {
+    // land below y = 50 (sea above); a 40 px wide river runs into the land between x 40 and 80
+    var land =
+        GF.createPolygon(
+            new Coordinate[] {
+              new Coordinate(-4, 50),
+              new Coordinate(104, 50),
+              new Coordinate(104, 104),
+              new Coordinate(-4, 104),
+              new Coordinate(-4, 50)
+            });
+    var acrossMouth =
+        GF.createLineString(new Coordinate[] {new Coordinate(0, 50), new Coordinate(100, 50)});
+    Polygon river = square(40, 30, 40); // y 30..70: reaches 20 px into the land
+    // a lake overlapping the coast by a quarter pixel, east of the mouth
+    Polygon sliver = square(88, 40, 10.25);
+    Map<String, List<VectorTile.Feature>> layers = new HashMap<>();
+    layers.put(
+        "land",
+        List.of(
+            tileFeature("land", land),
+            new VectorTile.Feature("land", 1, VectorTile.encodeGeometry(acrossMouth), Map.of())));
+    layers.put("water", List.of(tileFeature("water", river), tileFeature("water", sliver)));
+    List<VectorTile.Feature> out =
+        new Seamap().postProcessTileFeatures(TileCoord.ofXYZ(0, 0, 14), layers).get("land");
+    Geometry line =
+        out.stream()
+            .filter(f -> f.geometry().geomType() == GeometryType.LINE)
+            .map(f -> {
+              try {
+                return f.geometry().decode();
+              } catch (Exception e) {
+                throw new IllegalStateException(e);
+              }
+            })
+            .findFirst()
+            .orElseThrow();
+    // the 40 px across the mouth go (the opened corners leave ~0.1 px more at each bank); the
+    // quarter-pixel sliver cuts nothing
+    assertEquals(59.75, line.getLength(), 0.1);
+    assertEquals(2, line.getNumGeometries());
   }
 
   /** MVT wants exterior rings clockwise in y-down tile space: positive shoelace area. */

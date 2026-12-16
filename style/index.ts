@@ -300,6 +300,8 @@ export async function style({
     source: "seamap",
     "source-layer": "land",
     type: "line",
+    // only the original coastline ways: a polygon outline would also trace inland water holes
+    filter: ["==", ["geometry-type"], "LineString"],
     paint: {
       "line-color": colors.coastline,
       // thin and faint at low zoom
