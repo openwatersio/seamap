@@ -373,6 +373,9 @@ public class Seamap implements Profile {
         Geometry allWater = waterFeatures == null ? null : unionGeometries(waterFeatures);
 
         if (allLand != null && allWater != null) {
+          // Coastline ways across the water that this cut removes from the land would draw
+          // a line over open water; trim them against exactly that removed land.
+          coastlines = trimCoastlines(coastlines, allLand.intersection(allWater));
           allLand = allLand.difference(allWater);
         }
         if (allLand != null) allLand = cleanLand(allLand, tileCoord.z() < maxzoom);
@@ -590,6 +593,56 @@ public class Seamap implements Profile {
     }
     // normalize() winds shells clockwise in y-up terms; MVT's y-down space wants the reverse.
     return land.norm().reverse();
+  }
+
+  /** Water narrower than twice this is a mapping overlap, not a river mouth; tile pixels. */
+  static final double COASTLINE_WATER_MIN_HALF_WIDTH_PIXELS = 1;
+
+  /** A coastline within this of the water it crosses counts as crossing it; tile pixels. */
+  static final double COASTLINE_WATER_TOLERANCE_PIXELS = 0.5;
+
+  /**
+   * Mappers often run the coastline straight across a river mouth and chart the river beyond it as
+   * a water area on the land side. The land fill is cut back to that water, so the coastline way
+   * there has water on both sides and would draw a line across the river. This cuts the coastline
+   * where it borders land that is water after all ({@code drowned}: land polygons intersected with
+   * water polygons).
+   *
+   * <p>A coastline running along a riverbank has the river on its sea side and keeps its line.
+   * Where a water polygon merely overlaps the coastline by a few metres, the drowned slivers are
+   * opened away first, so the line is not broken into dashes.
+   */
+  static List<VectorTile.Feature> trimCoastlines(
+      List<VectorTile.Feature> coastlines, Geometry drowned)
+      throws com.onthegomap.planetiler.geo.GeometryException {
+    if (coastlines.isEmpty() || drowned.isEmpty()) return coastlines;
+    Envelope reach = new Envelope(drowned.getEnvelopeInternal());
+    reach.expandBy(COASTLINE_WATER_TOLERANCE_PIXELS);
+    Geometry across = null;
+    List<VectorTile.Feature> kept = new ArrayList<>();
+    for (VectorTile.Feature feature : coastlines) {
+      Geometry line = feature.geometry().decode();
+      if (!line.getEnvelopeInternal().intersects(reach)) {
+        kept.add(feature);
+        continue;
+      }
+      if (across == null) {
+        across =
+            drowned
+                .buffer(-COASTLINE_WATER_MIN_HALF_WIDTH_PIXELS)
+                .buffer(COASTLINE_WATER_MIN_HALF_WIDTH_PIXELS + COASTLINE_WATER_TOLERANCE_PIXELS);
+      }
+      if (across.isEmpty() || !line.intersects(across)) {
+        kept.add(feature);
+        continue;
+      }
+      Geometry dry = line.difference(across);
+      if (dry.isEmpty()) continue;
+      kept.add(
+          new VectorTile.Feature(
+              feature.layer(), feature.id(), VectorTile.encodeGeometry(dry), feature.tags()));
+    }
+    return kept;
   }
 
   private static Geometry unionGeometries(List<VectorTile.Feature> features)

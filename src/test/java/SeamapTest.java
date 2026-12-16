@@ -569,6 +569,55 @@ class SeamapTest {
         1, land.stream().filter(f -> f.geometry().geomType() == GeometryType.POLYGON).count());
   }
 
+  /**
+   * The land of a coastline across a river mouth is cut back to the river banks, so the way has
+   * water on both sides: it loses that stretch. A coastline along a bank, with the river on its sea
+   * side and a sliver of overlap onto the land, keeps its line.
+   */
+  @Test
+  void coastlineIsCutWhereItCrossesARiverMouth() {
+    // land below y = 50 (sea above); a 40 px wide river runs into the land between x 40 and 80
+    var land =
+        GF.createPolygon(
+            new Coordinate[] {
+              new Coordinate(-4, 50),
+              new Coordinate(104, 50),
+              new Coordinate(104, 104),
+              new Coordinate(-4, 104),
+              new Coordinate(-4, 50)
+            });
+    var acrossMouth =
+        GF.createLineString(new Coordinate[] {new Coordinate(0, 50), new Coordinate(100, 50)});
+    Polygon river = square(40, 30, 40); // y 30..70: reaches 20 px into the land
+    // a lake overlapping the coast by a quarter pixel, east of the mouth
+    Polygon sliver = square(88, 40, 10.25);
+    Map<String, List<VectorTile.Feature>> layers = new HashMap<>();
+    layers.put(
+        "land",
+        List.of(
+            tileFeature("land", land),
+            new VectorTile.Feature("land", 1, VectorTile.encodeGeometry(acrossMouth), Map.of())));
+    layers.put("water", List.of(tileFeature("water", river), tileFeature("water", sliver)));
+    List<VectorTile.Feature> out =
+        new Seamap().postProcessTileFeatures(TileCoord.ofXYZ(0, 0, 14), layers).get("land");
+    Geometry line =
+        out.stream()
+            .filter(f -> f.geometry().geomType() == GeometryType.LINE)
+            .map(f -> {
+              try {
+                return f.geometry().decode();
+              } catch (Exception e) {
+                throw new IllegalStateException(e);
+              }
+            })
+            .findFirst()
+            .orElseThrow();
+    // the 40 px across the mouth go (the opened corners leave ~0.1 px more at each bank); the
+    // quarter-pixel sliver cuts nothing
+    assertEquals(59.75, line.getLength(), 0.1);
+    assertEquals(2, line.getNumGeometries());
+  }
+
   /** MVT wants exterior rings clockwise in y-down tile space: positive shoelace area. */
   @Test
   void landRingsWindTheWayMvtExpects() {
